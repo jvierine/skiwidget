@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "jvierine.skiwidget",
+  "name": "Skiwidget",
+  "version": "1.0.0",
+  "author": "jvierine",
+  "description": "Yr weather and today's Varsom avalanche danger for Tromsø",
+  "kinds": ["bar-widget"],
+  "entryPoints": {"barWidget": "SkiPanel.qml"},
+  "barWidget": {"displayName": "Skiwidget", "description": "Tromsø weather and avalanche danger", "category": "Info", "allowMultiple": false, "defaultSection": "centerEnd"}
+}
