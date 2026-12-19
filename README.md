@@ -1,24 +1,39 @@
 # Skiwidget
 
-A Tromsø weather and avalanche widget for the Omarchy desktop. The bar shows the Yr forecast for the current hour, wind blowing **toward** the arrow, and the regional Varsom danger level. Click to see seven days starting today. Select a row for the bulletin, terrain diagrams and source links. Scroll longer assessments. Right-click to refresh.
+**TL;DR** See Tromsø’s temperature, wind and avalanche danger on your Omarchy bar. Click for seven days of Yr weather, then pick a day to read Varsom’s bulletin and see which slopes and elevations are affected. A gray **?** means no verified rating is available.
 
-## Install
+## Quick install
 
-Requires Omarchy with the Quickshell bar, Python 3.10+ with system time zones, and GNU timeout. From the checkout, run
+You need Omarchy with the Quickshell bar, Git, Python 3.11+ and GNU `timeout`. No API key required.
 
-```sh
-omarchy plugin validate "$PWD/jvierine.skiwidget"
-mkdir -p ~/.config/omarchy/plugins
-cp -R jvierine.skiwidget ~/.config/omarchy/plugins/
-```
+1. Download and install the widget.
 
-Replace the existing weather entry in the bar layout in `~/.config/omarchy/shell.json` with
+   ```sh
+   git clone https://github.com/jvierine/skiwidget.git
+   cd skiwidget
+   omarchy plugin validate "$PWD/jvierine.skiwidget"
+   mkdir -p ~/.config/omarchy/plugins
+   cp -R jvierine.skiwidget ~/.config/omarchy/plugins/
+   ```
+
+2. In `~/.config/omarchy/shell.json`, change `"id": "omarchy.weather"` to `"id": "jvierine.skiwidget"`. If you don’t have a weather entry, run `omarchy bar put jvierine.skiwidget --section centerEnd` instead.
+3. Run `omarchy restart shell`. Click the new badge to open the forecast.
+
+## Preview
+
+<img src="docs/skiwidget.png" width="538" alt="Skiwidget on the Omarchy bar with the Tromsø forecast, avalanche danger ratings, windward and lee sides, slope compass and elevation diagram">
+
+## Options
+
+Right-click to refresh. The wind arrow points **toward** the direction the air is moving. Compass labels show where it comes **from**.
+
+To hide the temperature or wind, or turn off automatic updates, set the corresponding option to `false` in the widget’s bar entry.
 
 ```json
 {"id":"jvierine.skiwidget","showTemperature":true,"showWind":true,"autoRefresh":true}
 ```
 
-Run `omarchy restart shell` after installing or upgrading to clear cached QML. To keep the existing weather shortcut, add this to the user's Hyprland bindings after Omarchy loads.
+To keep the weather shortcut, add this to `~/.config/hypr/bindings.lua`.
 
 ```lua
 o.rebind("SUPER + CTRL + ALT + W", "Toggle ski weather", "omarchy-shell shell toggle jvierine.skiwidget")
