@@ -11,10 +11,25 @@ class ForecastTest(unittest.TestCase):
     row = dict(RegionId=3011, RegionName="Tromsø", DangerLevel="2",
                ValidFrom=day + "T00:00:00", ValidTo=day + "T23:59:59")
 
+    def test_location(self):
+        self.assertEqual(f.location(dict(name="Lyngseidet", lat=69.576, lon=20.218)),
+                         ("Lyngseidet", "69.5760", "20.2180"))
+        for invalid in [None, {}, f.DEFAULT | {"lat": True}, f.DEFAULT | {"lon": 181},
+                        f.DEFAULT | {"lat": float("nan")}, f.DEFAULT | {"name": ""}]:
+            with self.assertRaises(ValueError):
+                f.location(invalid)
+
+    def test_region_selection(self):
+        other = self.row | dict(RegionId=3010, RegionName="Lyngen")
+        self.assertEqual(f.region_for([other]), (3010, "Lyngen"))
+        for bad in [[], [self.row, other], [other | dict(RegionName="../bad")]]:
+            with self.assertRaises(ValueError):
+                f.region_for(bad)
+
     def test_ratings(self):
         for n in range(1, 6):
             entry = dict(self.row, DangerLevel=str(n), IsTendency=True)
-            out = f.warning([entry], self.day)
+            out = f.warning([entry], self.day, (3011, "Tromsø"))
             self.assertEqual(out["level"], n)
             self.assertTrue(out["trend"])
 
@@ -22,9 +37,9 @@ class ForecastTest(unittest.TestCase):
         for bad in [dict(RegionId=3012), dict(ValidFrom="2026-12-18T00:00:00"),
                     dict(ValidTo="2026-12-20T23:59:59"), dict(DangerLevel="0"),
                     dict(DangerLevel="6"), dict(DangerLevel="<img>")]:
-            self.assertEqual(f.warning([self.row | bad], self.day), {})
-        self.assertFalse(f.warning([self.row, self.row], self.day))
-        self.assertFalse(f.warning([], self.day))
+            self.assertEqual(f.warning([self.row | bad], self.day, (3011, "Tromsø")), {})
+        self.assertFalse(f.warning([self.row, self.row], self.day, (3011, "Tromsø")))
+        self.assertFalse(f.warning([], self.day, (3011, "Tromsø")))
 
     def test_terrain(self):
         for band in range(1, 5):
@@ -40,7 +55,7 @@ class ForecastTest(unittest.TestCase):
 
     def test_plain_text(self):
         payload = '<img src="https://example.invalid/tracker">'
-        self.assertEqual(f.warning([dict(self.row, MainText=payload)], self.day)["summary"], payload)
+        self.assertEqual(f.warning([dict(self.row, MainText=payload)], self.day, (3011, "Tromsø"))["summary"], payload)
         qml = Path(f.__file__).with_name("SkiPanel.qml").read_text()
         self.assertIn("textFormat: Text.PlainText", qml)
         self.assertIn('tooltipText: trn.t("tip").arg(root.danger)', qml)

@@ -1,6 +1,6 @@
 # Skiwidget
 
-**TL;DR** See Tromsø’s temperature, wind and avalanche danger on your Omarchy bar. Click for seven days of Yr weather, then pick a day to read Varsom’s bulletin and see which slopes and elevations are affected. A gray **?** means no verified rating is available.
+**TL;DR** See local temperature, wind and avalanche danger on your Omarchy bar. Click for seven days of Yr weather, then pick a day to read Varsom’s bulletin and see which slopes and elevations are affected. A gray **?** means no verified rating is available.
 
 ## Quick install
 
@@ -18,6 +18,24 @@ You need Omarchy with the Quickshell bar, Git, Python 3.11+ and GNU `timeout`. N
 
 2. In `~/.config/omarchy/shell.json`, change `"id": "omarchy.weather"` to `"id": "jvierine.skiwidget"`. If you don’t have a weather entry, run `omarchy bar put jvierine.skiwidget --section centerEnd` instead.
 3. Run `omarchy restart shell`. Click the new badge to open the forecast.
+
+## Choose a location
+
+The default is Tromsø. To switch to Lyngseidet, run
+
+```sh
+omarchy bar set jvierine.skiwidget location '{"name":"Lyngseidet","lat":69.5760,"lon":20.2180}' --json
+```
+
+Replace the name and decimal coordinates together. The name is a display label. The coordinates determine both the Yr forecast point and the Varsom region. The popup shows both names. Outside Varsom coverage, weather can still appear with a gray **?**. All days use Norwegian time.
+
+## Does it work on other Hyprland setups?
+
+The popup needs Omarchy’s Quickshell bar, theme and controls. Hyprland alone, stock Quickshell and Waybar cannot load this plugin directly. The Python reader works independently and prints JSON. From the checkout, run
+
+```sh
+python3 jvierine.skiwidget/forecast.py en --location '{"name":"Lyngseidet","lat":69.5760,"lon":20.2180}'
+```
 
 ## Preview
 
@@ -42,14 +60,14 @@ o.rebind("SUPER + CTRL + ALT + W", "Toggle ski weather", "omarchy-shell shell to
 ## Reading the forecast
 
 - Green **1** low, yellow **2** moderate, orange **3** considerable, red **4** high, black with red border **5** very high. A gray **?** means no verified rating. An outlook is preliminary. The widget never extrapolates ratings.
-- The table summarizes available Tromsø city forecast samples in Norwegian local time. Today's row covers the remaining hours. The icon is the sample nearest noon. Low, high and maximum sustained wind are sampled values, with coarser intervals later in the week. Compass labels indicate where the wind comes **from**.
+- The table summarizes forecast samples for the selected point in Norwegian local time. Today's row covers the remaining hours. The icon is the sample nearest noon. Low, high and maximum sustained wind are sampled values, with coarser intervals later in the week. Compass labels indicate where the wind comes **from**.
 - The ridge sketch uses Varsom's mountain wind, including a second direction when a shift is given. It illustrates approximate windward and lee sides. Local wind, terrain and older snow deposits can differ. Use the highlighted compass sectors and elevation bands for each published avalanche problem. The mountain profile is schematic and the numerical elevations are metres above sea level.
-- Forecasts apply to a region. Always read the full [Varsom forecast](https://www.varsom.no/snoskred/varsling/varsel/Troms%C3%B8/) and check [Regobs observations](https://regobs.no/) before a trip. An unmarked slope can still be dangerous.
+- Forecasts apply to a region. Always read the full [Varsom forecast](https://www.varsom.no/snoskred/varsling/) and check [Regobs observations](https://regobs.no/) before a trip. An unmarked slope can still be dangerous.
 - English and Norwegian interface. The full assessment can be Norwegian even when the summary is English.
 
 ## Data and privacy
 
-Weather from [MET Norway / Yr](https://api.met.no/weatherapi/locationforecast/2.0/documentation), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), aggregated locally. Regional bulletins from [NVE / Varsom](https://api.nve.no/doc/snoeskredvarsel/), region 3011. No API keys. The fixed forecast point is Tromsø city centre. No device geolocation.
+Weather from [MET Norway / Yr](https://api.met.no/weatherapi/locationforecast/2.0/documentation), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), aggregated locally. Regional bulletins from [NVE / Varsom](https://api.nve.no/doc/snoeskredvarsel/). The widget sends your configured coordinates to both providers, rounded to four decimal places. It does not detect your device location or require an API key.
 
 Automatic refresh contacts both providers on startup and about every 15 minutes, with an hourly and Norwegian midnight check. Responses are cached under the user's cache directory. Set `autoRefresh` to false for manual refresh only. The widget hides expired ratings at the date change or after an hour without an update.
 

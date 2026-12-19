@@ -1,4 +1,4 @@
-"""Read official Tromsø forecasts, using Norwegian civil time throughout."""
+"""Read point weather and regional avalanche forecasts, using Norwegian civil time throughout."""
 import json
 import fcntl
 import os
@@ -11,8 +11,8 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from zoneinfo import ZoneInfo
 
 OSLO = ZoneInfo("Europe/Oslo")
-MET = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=69.6492&lon=18.9553"
-NVE = "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/api/AvalancheWarningByRegion/Detail/3011/"
+MET = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+NVE = "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/api/AvalancheWarningByCoordinates/Detail/"
 UA = "Skiwidget/1.0 (https://github.com/jvierine/skiwidget)"
 
 
@@ -25,7 +25,7 @@ def fetch(url):
     # Share unexpired responses across displays and shell reloads.
     folder = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "skiwidget"
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path = folder / ("met.json" if url == MET else "nve.json")
+    path = folder / ("met.json" if url.startswith(MET + "?") else "nve.json")
     with (folder / "lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         now = datetime.now(OSLO).timestamp()
@@ -50,7 +50,7 @@ def download(url, now):
         if len(body) > 512000:
             raise ValueError("Oversized response")
         until = now + 60
-        if url == MET and response.headers.get("Expires"):
+        if url.startswith(MET + "?") and response.headers.get("Expires"):
             until = min(now + 3600, parsedate_to_datetime(response.headers["Expires"]).timestamp())
         return json.loads(body), until
 
@@ -89,11 +89,42 @@ def terrain(row):
     return dict(problems=problems, winds=winds)
 
 
-def warning(rows, day):
+DEFAULT = {"name": "Tromsø", "lat": 69.6492, "lon": 18.9553}
+
+
+def location(value):
+    if not isinstance(value, dict):
+        raise ValueError("Expected a location object")
+    name = value.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name) > 60 or not name.isprintable():
+        raise ValueError("Invalid location name")
+    coords = []
+    for key, limit in (("lat", 90), ("lon", 180)):
+        n = value.get(key)
+        if type(n) not in (int, float) or not -limit <= n <= limit:
+            raise ValueError("Invalid " + key)
+        coords.append(f"{n:.4f}")
+    return name.strip(), *coords
+
+
+def region_for(rows):
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 14:
+        raise ValueError("No unique avalanche region")
+    regions = {(r["RegionId"], r["RegionName"]) for r in rows}
+    if len(regions) != 1:
+        raise ValueError("Mixed regions")
+    rid, name = regions.pop()
+    if (type(rid) is not int or rid <= 0 or not isinstance(name, str)
+            or not re.fullmatch(r"[\w .’'()-]{1,80}", name) or not name[0].isalpha()):
+        raise ValueError("Invalid region")
+    return rid, name
+
+
+def warning(rows, day, region):
     if not isinstance(rows, list) or len(rows) != 1:
         return {}
     row = rows[0]
-    if (row["RegionId"] != 3011 or row["RegionName"] != "Tromsø"
+    if ((row["RegionId"], row["RegionName"]) != region
             or row["ValidFrom"] != day + "T00:00:00"
             or row["ValidTo"] != day + "T23:59:59"
             or str(row["DangerLevel"]) not in ("1", "2", "3", "4", "5")):
@@ -155,26 +186,35 @@ def weather(data, now, days):
 
 
 def main():
-    import sys
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("language", nargs="?", choices=["en", "no"], default="en")
+    parser.add_argument("--location", default=json.dumps(DEFAULT), help="JSON with name, lat and lon")
+    args = parser.parse_args()
+    try:
+        name, lat, lon = location(json.loads(args.location))
+    except ValueError:
+        print(json.dumps({"invalidLocation": True}))
+        return
     now = datetime.now(OSLO)
     days = [(now.date() + timedelta(days=n)).isoformat() for n in range(7)]
     midnight = datetime.combine(now.date() + timedelta(days=1), time(), OSLO)
-    out = dict(checked=now.strftime("%H:%M"), expires=int(midnight.timestamp()) * 1000,
+    out = dict(name=name, point=f"{lat},{lon}", checked=now.strftime("%H:%M"), expires=int(midnight.timestamp()) * 1000,
                fetched=int(now.timestamp()) * 1000, days=[dict(date=d) for d in days])
-    lang = 1 if "no" in sys.argv else 2
+    lang = 1 if args.language == "no" else 2
     try:
-        rows = fetch(f"{NVE}{lang}/{days[0]}/{days[-1]}")
-        if not isinstance(rows, list) or len(rows) > 14:
-            raise ValueError("Invalid bulletin list")
+        rows = fetch(f"{NVE}{lat}/{lon}/{lang}/{days[0]}/{days[-1]}")
+        region = region_for(rows)
+        out["region"] = region[1]
         for item in out["days"]:
             day = item["date"]
             matches = [r for r in rows if r.get("ValidFrom") == day + "T00:00:00"]
-            item.update(warning(matches, day))
+            item.update(warning(matches, day, region))
             item["unrated"] = len(matches) == 1 and str(matches[0].get("DangerLevel")) == "0"
     except Exception as exc:
         print("Varsom", type(exc).__name__, file=sys.stderr)
     try:
-        out["current"], daily = weather(fetch(MET), now, days)
+        out["current"], daily = weather(fetch(f"{MET}?lat={lat}&lon={lon}"), now, days)
         for item in out["days"]:
             item.update(daily.get(item["date"], {}))
     except Exception as exc:

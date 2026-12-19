@@ -14,6 +14,13 @@ BarWidget {
     property var report: ({})
     property double clockMs: Date.now()
     readonly property bool automatic: setting("autoRefresh", true)
+    readonly property string locationJson: JSON.stringify(setting("location", {name:"Tromsø", lat:69.6492, lon:18.9553}))
+    property string requestedLocation: ""
+    onLocationJsonChanged: {
+        report = {}
+        selectedDay = 0
+        if (automatic && startup) startup.restart()
+    }
     readonly property bool fresh: clockMs >= report.fetched && clockMs < report.expires && clockMs - report.fetched < 3600000
     property int selectedDay: 0
     readonly property var days: fresh && report.days ? report.days : []
@@ -32,6 +39,7 @@ BarWidget {
     function close() { opened = false }
     function refresh() {
         if (query.running) return
+        requestedLocation = locationJson
         lastAttempt = Date.now()
         query.running = true
     }
@@ -51,13 +59,17 @@ BarWidget {
     function arrow(deg) { return ["↓","↙","←","↖","↑","↗","→","↘"][Math.round(deg / 45) % 8] }
     function fmt(n) { return Commons.I18n.formatNumber(n, 1) }
     Translations { id: trn; directory: Qt.resolvedUrl("i18n") }
-    Timer { interval: 100; running: root.automatic; onTriggered: root.refresh() }
+    Timer { id: startup; interval: 250; running: root.automatic; onTriggered: root.refresh() }
     Process {
         id: query
         command: ["timeout","20","python3","-I",decodeURIComponent(Qt.resolvedUrl("forecast.py").toString().slice(7)),
-                  /^(nb|nn|no)/.test(Commons.I18n.language) ? "no" : "en"]
+                  /^(nb|nn|no)/.test(Commons.I18n.language) ? "no" : "en", "--location", root.requestedLocation]
         stdout: StdioCollector {
             onStreamFinished: {
+                if (root.requestedLocation !== root.locationJson) {
+                    if (root.automatic) startup.restart()
+                    return
+                }
                 root.clockMs = Date.now()
                 try { root.report = JSON.parse(text) } catch (_) { root.report = {} }
             }
@@ -150,11 +162,19 @@ BarWidget {
                     width: parent.width * 0.58
                     font.pixelSize: Style.font.subtitle
                     font.bold: true
-                    text: "Tromsø  ·  " + (root.current ? root.fmt(root.current.temp) + "°C" : "Yr")
+                    elide: Text.ElideRight
+                    text: root.report.invalidLocation ? trn.t("invalid") : (root.report.name || "Yr") + "  ·  " + (root.current ? root.fmt(root.current.temp) + "°C" : "Yr")
                 }
                 LabelText {
                     text: root.current ? root.from(root.current.direction) + "  " + root.fmt(root.current.wind) + " m/s" : trn.t("weather")
                 }
+            }
+            LabelText {
+                width: parent.width
+                elide: Text.ElideRight
+                visible: !!root.report.region
+                text: "Varsom · " + (root.report.region || "")
+                font.pixelSize: Style.space(12)
             }
             Row {
                 width: parent.width
@@ -368,9 +388,9 @@ BarWidget {
             }
             Row {
                 spacing: Style.space(8)
-                Button { bordered: true; text: "Varsom ↗"; onClicked: Qt.openUrlExternally("https://www.varsom.no/snoskred/varsling/varsel/Troms%C3%B8/" + (root.chosen.date || "")) }
+                Button { bordered: true; text: "Varsom ↗"; onClicked: Qt.openUrlExternally("https://www.varsom.no/snoskred/varsling/" + (root.report.region ? "varsel/" + encodeURIComponent(root.report.region) + "/" + (root.chosen.date || "") : "")) }
                 Button { bordered: true; text: "Regobs ↗"; onClicked: Qt.openUrlExternally("https://regobs.no/") }
-                Button { bordered: true; text: "Yr ↗"; onClicked: Qt.openUrlExternally("https://www.yr.no/en/forecast/daily-table/1-305409/Norway/Troms/Troms%C3%B8/Troms%C3%B8") }
+                Button { bordered: true; text: "Yr ↗"; onClicked: Qt.openUrlExternally("https://www.yr.no/en/" + (root.report.point ? "forecast/daily-table/" + root.report.point : "")) }
                 Button { text: query.running ? "…" : trn.t("refresh"); onClicked: root.refresh() }
             }
         }
