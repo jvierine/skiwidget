@@ -1,4 +1,9 @@
 {
+  "freshSnow": "New snow",
+  "accumulation": "New snow (cm) · 24 h ending 07:00 next day",
+  "none": "None",
+  "possible": "Possible",
+  "prediction": "Forecast",
   "bulletin": "Avalanche",
   "depth": "Snow depth",
   "previous": "Previous day",

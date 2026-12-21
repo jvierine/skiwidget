@@ -32,38 +32,42 @@ BarWidget {
         if (!d) return ""
         return new Date(d + "T12:00:00").toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), "ddd dd")
     }
-    property bool snowView: false
+    property int detailTab: 0
+    readonly property bool snowView: detailTab !== 0
+    readonly property string mapLayer: detailTab === 2 ? "sdfsw" : "sd"
+    property string requestedLayer: ""
     property int daysAgo: 0
     property int requestedOffset: -1
     property var snowMap: ({})
     onOpenedChanged: {
         if (opened) selectedDay = 0
-        else { snowView = false; daysAgo = 0 }
+        else { detailTab = 0; daysAgo = 0 }
     }
     function loadMap(force = false) {
         snowMap = {}
         if (opened && snowView && !mapQuery.running) {
             mapQuery.force = force
+            requestedLayer = mapLayer
             requestedOffset = daysAgo
             mapQuery.running = true
         }
     }
-    onSnowViewChanged: if (snowView) loadMap()
+    onDetailTabChanged: Qt.callLater(function() { if (root.snowView) root.loadMap() })
     onDaysAgoChanged: if (snowView) loadMap()
     Process {
         id: mapQuery
         property bool force: false
-        command: ["timeout", "25", "python3", "-I", decodeURIComponent(Qt.resolvedUrl("snowmap.py").toString().slice(7)), String(root.requestedOffset), force ? "--refresh" : "--cached"]
+        command: ["timeout", "25", "python3", "-I", decodeURIComponent(Qt.resolvedUrl("snowmap.py").toString().slice(7)), String(root.requestedOffset), root.requestedLayer, force ? "--refresh" : "--cached"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     const result = JSON.parse(text)
-                    if (result.offset === root.daysAgo) root.snowMap = result
+                    if (result.offset === root.daysAgo && result.layer === root.mapLayer) root.snowMap = result
                 } catch (_) { root.snowMap = {} }
             }
         }
         onExited: Qt.callLater(function() {
-            if (root.opened && root.snowView && root.requestedOffset !== root.daysAgo) root.loadMap()
+            if (root.opened && root.snowView && (root.requestedOffset !== root.daysAgo || root.requestedLayer !== root.mapLayer)) root.loadMap()
         })
     }
     onChosenChanged: if (body) body.contentY = 0
@@ -228,7 +232,7 @@ BarWidget {
                     radius: Style.space(5)
                     color: Qt.alpha(Commons.Color.popups.text, root.selectedDay === index ? 0.14 : hover.hovered ? 0.08 : 0)
                     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: { root.selectedDay = line.index; root.snowView = false } }
+                    TapHandler { onTapped: { root.selectedDay = line.index; root.detailTab = 0 } }
                     Row {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width
@@ -253,17 +257,17 @@ BarWidget {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Style.space(4)
                     Repeater {
-                        model: [trn.t("bulletin"), trn.t("depth")]
+                        model: [trn.t("bulletin"), trn.t("depth"), trn.t("freshSnow")]
                         Rectangle {
                             required property int index
                             required property string modelData
-                            readonly property bool selected: root.snowView === (index === 1)
+                            readonly property bool selected: root.detailTab === index
                             height: Style.space(30)
                             width: title.implicitWidth + Style.space(24)
                             radius: Style.space(7)
                             color: Qt.alpha(Commons.Color.accent, selected ? 0.16 : tabHover.hovered ? 0.08 : 0)
                             HoverHandler { id: tabHover; cursorShape: Qt.PointingHandCursor }
-                            TapHandler { onTapped: root.snowView = index === 1 }
+                            TapHandler { onTapped: root.detailTab = index }
                             LabelText {
                                 id: title
                                 anchors.centerIn: parent
@@ -323,7 +327,7 @@ BarWidget {
                     width: parent.width
                     height: Style.space(18)
                     LabelText {
-                        text: "Tromsø  ·  " + trn.t("estimated")
+                        text: "Tromsø  ·  " + (root.detailTab === 2 ? trn.t("accumulation") : trn.t("estimated"))
                         font.family: "Adwaita Sans"
                         font.pixelSize: Style.space(13)
                         anchors.verticalCenter: parent.verticalCenter
@@ -332,7 +336,7 @@ BarWidget {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         color: Commons.Color.accent
-                        text: root.daysAgo ? trn.t("today") + "  ›" : trn.t("today")
+                        text: root.daysAgo ? trn.t("today") + "  ›" : root.detailTab === 2 ? trn.t("prediction") : trn.t("today")
                         font.family: "Adwaita Sans"
                         font.pixelSize: Style.space(13)
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -379,11 +383,13 @@ BarWidget {
                 Row {
                     width: parent.width
                     Repeater {
-                        model: ["#ccf57a","#d9ffff","#b3ffff","#80ebff","#40ccff","#0099ff","#0019ff","#1d0098"]
+                        model: root.detailTab === 2
+                            ? ["#ccf57a","#e5e5e5","#d9ffff","#b3ffff","#80ebff","#40ccff","#0099ff","#0019ff","#1d0098"]
+                            : ["#ccf57a","#d9ffff","#b3ffff","#80ebff","#40ccff","#0099ff","#0019ff","#1d0098"]
                         Column {
                             required property int index
                             required property string modelData
-                            width: parent.width / 8
+                            width: parent.width / (root.detailTab === 2 ? 9 : 8)
                             spacing: Style.space(3)
                             Rectangle {
                                 width: parent.width - 1
@@ -394,7 +400,9 @@ BarWidget {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 font.family: "Adwaita Sans"
                                 font.pixelSize: Style.space(11)
-                                text: [trn.t("bare"),"<25","25–50","50–100","100–150","150–200","200–400",">400"][parent.index]
+                                text: root.detailTab === 2
+                                    ? [trn.t("bare"),trn.t("none"),trn.t("possible"),"<5","5–10","10–25","25–50","50–75",">75"][parent.index]
+                                    : [trn.t("bare"),"<25","25–50","50–100","100–150","150–200","200–400",">400"][parent.index]
                             }
                         }
                     }

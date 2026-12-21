@@ -29,6 +29,10 @@ omarchy bar set jvierine.skiwidget location '{"name":"Lyngseidet","lat":69.5760,
 
 Replace the name and decimal coordinates together. The name is a display label. The coordinates determine both the Yr forecast point and the Varsom region. The popup shows both names. Outside Varsom coverage, weather can still appear with a gray **?**. All days use Norwegian time.
 
+## Tromsø new snow
+
+Choose **New snow** (Nysnø) and step through the past week with the date arrows. Switching to **Snow depth** keeps the selected date. The [seNorge fresh snow layer](https://senorge.no/images/legend/grid/sdfsw.cll.no.svg) shows modelled centimetres of new snow over the 24 hours ending at 07:00 the following morning in Norwegian standard time. Today includes forecast snowfall. Possible snow has its own colour. Snow quality and avalanche danger cannot be inferred from this layer. Both maps share the terrain cache and request their own dated overlays on demand.
+
 ## Tromsø snow depth
 
 <img src="docs/snow-depth.png" width="512" alt="Tromsø snow depth with the date selector and centimetre scale">
