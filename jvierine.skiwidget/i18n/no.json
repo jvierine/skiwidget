@@ -1,4 +1,13 @@
 {
+  "bulletin": "Skredvarsel",
+  "depth": "Snødybde",
+  "previous": "Forrige dag",
+  "next": "Neste dag",
+  "estimated": "Modellert snødybde (cm)",
+  "loading": "Laster kart…",
+  "mapError": "Kart mangler · Trykk for å prøve igjen",
+  "bare": "Barmark",
+  "holdMap": "Hold inne for å se terrenget",
   "danger": "Snøskredfare",
   "d0": "Ukjent",
   "d1": "Liten",

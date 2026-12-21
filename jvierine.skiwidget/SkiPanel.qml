@@ -32,7 +32,40 @@ BarWidget {
         if (!d) return ""
         return new Date(d + "T12:00:00").toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), "ddd dd")
     }
-    onOpenedChanged: if (opened) selectedDay = 0
+    property bool snowView: false
+    property int daysAgo: 0
+    property int requestedOffset: -1
+    property var snowMap: ({})
+    onOpenedChanged: {
+        if (opened) selectedDay = 0
+        else { snowView = false; daysAgo = 0 }
+    }
+    function loadMap(force = false) {
+        snowMap = {}
+        if (opened && snowView && !mapQuery.running) {
+            mapQuery.force = force
+            requestedOffset = daysAgo
+            mapQuery.running = true
+        }
+    }
+    onSnowViewChanged: if (snowView) loadMap()
+    onDaysAgoChanged: if (snowView) loadMap()
+    Process {
+        id: mapQuery
+        property bool force: false
+        command: ["timeout", "25", "python3", "-I", decodeURIComponent(Qt.resolvedUrl("snowmap.py").toString().slice(7)), String(root.requestedOffset), force ? "--refresh" : "--cached"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const result = JSON.parse(text)
+                    if (result.offset === root.daysAgo) root.snowMap = result
+                } catch (_) { root.snowMap = {} }
+            }
+        }
+        onExited: Qt.callLater(function() {
+            if (root.opened && root.snowView && root.requestedOffset !== root.daysAgo) root.loadMap()
+        })
+    }
     onChosenChanged: if (body) body.contentY = 0
     readonly property string danger: (level ? level + " · " : "") + trn.t("d" + level)
     function open() { opened = true }
@@ -195,7 +228,7 @@ BarWidget {
                     radius: Style.space(5)
                     color: Qt.alpha(Commons.Color.popups.text, root.selectedDay === index ? 0.14 : hover.hovered ? 0.08 : 0)
                     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: root.selectedDay = line.index }
+                    TapHandler { onTapped: { root.selectedDay = line.index; root.snowView = false } }
                     Row {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width
@@ -212,14 +245,176 @@ BarWidget {
                     }
                 }
             }
-            LabelText { text: trn.t("hint"); opacity: 0.75; font.pixelSize: Style.space(12) }
-            Rectangle { width: parent.width; height: 1; color: Commons.Color.popups.text; opacity: 0.22 }
+            Rectangle { width: parent.width; height: 1; color: Commons.Color.popups.text; opacity: 0.16 }
+            Item {
+                width: parent.width
+                height: Style.space(32)
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(4)
+                    Repeater {
+                        model: [trn.t("bulletin"), trn.t("depth")]
+                        Rectangle {
+                            required property int index
+                            required property string modelData
+                            readonly property bool selected: root.snowView === (index === 1)
+                            height: Style.space(30)
+                            width: title.implicitWidth + Style.space(24)
+                            radius: Style.space(7)
+                            color: Qt.alpha(Commons.Color.accent, selected ? 0.16 : tabHover.hovered ? 0.08 : 0)
+                            HoverHandler { id: tabHover; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: root.snowView = index === 1 }
+                            LabelText {
+                                id: title
+                                anchors.centerIn: parent
+                                text: parent.modelData
+                                font.family: "Adwaita Sans"
+                                font.weight: Font.DemiBold
+                                font.pixelSize: Style.space(14)
+                                color: parent.selected ? Commons.Color.accent : Commons.Color.popups.text
+                            }
+                        }
+                    }
+                }
+                Row {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(4)
+                    PanelActionButton {
+                        fontSize: Style.space(19)
+                        size: Style.space(31)
+                        iconText: "󰅁"
+                        tooltipText: trn.t("previous")
+                        enabled: root.snowView ? root.daysAgo < 6 : root.selectedDay > 0
+                        onClicked: if (root.snowView) root.daysAgo++; else root.selectedDay--
+                    }
+                    LabelText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Style.space(126)
+                        horizontalAlignment: Text.AlignHCenter
+                        font.family: "Adwaita Sans"
+                        font.pixelSize: Style.space(14)
+                        font.weight: Font.Medium
+                        text: {
+                            let iso = root.snowView ? root.snowMap.day : root.chosen.date
+                            if (!iso && root.snowView && root.days.length) {
+                                const target = new Date(root.days[0].date + "T12:00:00Z")
+                                target.setUTCDate(target.getUTCDate() - root.daysAgo)
+                                iso = target.toISOString().slice(0,10)
+                            }
+                            return iso ? new Date(iso + "T12:00:00").toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), "ddd, d MMM yyyy") : "–"
+                        }
+                    }
+                    PanelActionButton {
+                        fontSize: Style.space(19)
+                        size: Style.space(31)
+                        iconText: "󰅂"
+                        tooltipText: trn.t("next")
+                        enabled: root.snowView ? root.daysAgo > 0 : root.selectedDay + 1 < root.days.length
+                        onClicked: if (root.snowView) root.daysAgo--; else root.selectedDay++
+                    }
+                }
+            }
+            Column {
+                visible: root.snowView
+                width: parent.width
+                spacing: Style.space(7)
+                Item {
+                    width: parent.width
+                    height: Style.space(18)
+                    LabelText {
+                        text: "Tromsø  ·  " + trn.t("estimated")
+                        font.family: "Adwaita Sans"
+                        font.pixelSize: Style.space(13)
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    LabelText {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: Commons.Color.accent
+                        text: root.daysAgo ? trn.t("today") + "  ›" : trn.t("today")
+                        font.family: "Adwaita Sans"
+                        font.pixelSize: Style.space(13)
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: root.daysAgo = 0 }
+                    }
+                }
+                Rectangle {
+                    id: mapFrame
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    height: Math.min(parent.width / 1.5, Math.max(Style.space(100), card.availableCardHeight - Style.space(530)))
+                    width: height * 1.5
+                    color: Qt.alpha(Commons.Color.accent, 0.06)
+                    radius: Style.space(6)
+                    readonly property bool ready: terrain.status === Image.Ready && depthImage.status === Image.Ready
+                    Image {
+                        id: terrain
+                        anchors.fill: parent
+                        source: root.snowMap.terrain || ""
+                        visible: mapFrame.ready
+                        asynchronous: true
+                        cache: false
+                        mipmap: true
+                    }
+                    Image {
+                        id: depthImage
+                        anchors.fill: parent
+                        source: root.snowMap.depth || ""
+                        visible: mapFrame.ready
+                        asynchronous: true
+                        cache: false
+                        opacity: mapPress.pressed ? 0 : 0.69
+                        smooth: false
+                    }
+                    TapHandler { id: mapPress }
+                    LabelText {
+                        anchors.centerIn: parent
+                        visible: !mapFrame.ready
+                        text: mapQuery.running || terrain.status === Image.Loading || depthImage.status === Image.Loading
+                            ? trn.t("loading") : trn.t("mapError")
+                        font.family: "Adwaita Sans"
+                        TapHandler { onTapped: root.loadMap() }
+                    }
+                }
+                Row {
+                    width: parent.width
+                    Repeater {
+                        model: ["#ccf57a","#d9ffff","#b3ffff","#80ebff","#40ccff","#0099ff","#0019ff","#1d0098"]
+                        Column {
+                            required property int index
+                            required property string modelData
+                            width: parent.width / 8
+                            spacing: Style.space(3)
+                            Rectangle {
+                                width: parent.width - 1
+                                height: Style.space(6)
+                                color: parent.modelData
+                            }
+                            LabelText {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                font.family: "Adwaita Sans"
+                                font.pixelSize: Style.space(11)
+                                text: [trn.t("bare"),"<25","25–50","50–100","100–150","150–200","200–400",">400"][parent.index]
+                            }
+                        }
+                    }
+                }
+                LabelText {
+                    width: parent.width
+                    font.family: "Adwaita Sans"
+                    font.pixelSize: Style.space(12)
+                    opacity: 0.8
+                    text: "NVE / seNorge  ·  © Kartverket   ·   " + trn.t("holdMap")
+                }
+            }
             LabelText {
                 font.bold: true
-                text: (root.chosen.date || "Varsom") + "  ·  " + (root.chosen.trend ? trn.t("trend") : trn.t("danger")) + "  " + (root.chosen.level ? root.chosen.level + " · " + trn.t("d" + root.chosen.level) : "–")
+                visible: !root.snowView
+                text: (root.chosen.trend ? trn.t("trend") : trn.t("danger")) + "  " + (root.chosen.level ? root.chosen.level + " · " + trn.t("d" + root.chosen.level) : "–")
             }
             Flickable {
                 id: body
+                visible: !root.snowView
                 width: parent.width
                 height: Math.min(contentHeight, Style.space(350), Math.max(Style.space(60), card.availableCardHeight - Style.space(465)))
                 contentHeight: details.implicitHeight
@@ -382,6 +577,7 @@ BarWidget {
                 }
             }
             LabelText {
+                visible: !root.snowView
                 text: "MET Norway / Yr  ·  NVE" + (root.report.checked ? "  ·  " + trn.t("updated").arg(root.report.checked) : "")
                 font.pixelSize: Style.space(11)
                 opacity: 0.8
@@ -391,7 +587,7 @@ BarWidget {
                 Button { bordered: true; text: "Varsom ↗"; onClicked: Qt.openUrlExternally("https://www.varsom.no/snoskred/varsling/" + (root.report.region ? "varsel/" + encodeURIComponent(root.report.region) + "/" + (root.chosen.date || "") : "")) }
                 Button { bordered: true; text: "Regobs ↗"; onClicked: Qt.openUrlExternally("https://regobs.no/") }
                 Button { bordered: true; text: "Yr ↗"; onClicked: Qt.openUrlExternally("https://www.yr.no/en/" + (root.report.point ? "forecast/daily-table/" + root.report.point : "")) }
-                Button { text: query.running ? "…" : trn.t("refresh"); onClicked: root.refresh() }
+                Button { text: (root.snowView ? mapQuery.running : query.running) ? "…" : trn.t("refresh"); onClicked: root.snowView ? root.loadMap(true) : root.refresh() }
             }
         }
     }

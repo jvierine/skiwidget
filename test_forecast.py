@@ -59,7 +59,9 @@ class ForecastTest(unittest.TestCase):
         qml = Path(f.__file__).with_name("SkiPanel.qml").read_text()
         self.assertIn("textFormat: Text.PlainText", qml)
         self.assertIn('tooltipText: trn.t("tip").arg(root.danger)', qml)
-        self.assertEqual(qml.count("tooltipText:"), 1)
+        self.assertIn('tooltipText: trn.t("previous")', qml)
+        self.assertIn('tooltipText: trn.t("next")', qml)
+        self.assertEqual(qml.count("tooltipText:"), 3)
         self.assertNotIn("summary", qml.split("readonly property string danger:")[1].splitlines()[0])
 
     def test_local_midnight(self):

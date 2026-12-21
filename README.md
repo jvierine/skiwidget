@@ -29,6 +29,16 @@ omarchy bar set jvierine.skiwidget location '{"name":"Lyngseidet","lat":69.5760,
 
 Replace the name and decimal coordinates together. The name is a display label. The coordinates determine both the Yr forecast point and the Varsom region. The popup shows both names. Outside Varsom coverage, weather can still appear with a gray **?**. All days use Norwegian time.
 
+## Tromsø snow depth
+
+<img src="docs/snow-depth.png" width="512" alt="Tromsø snow depth with the date selector and centimetre scale">
+
+Choose **Snow depth** (Snødybde) below the weather table. The arrows step through today and the six preceding dates in Oslo time. **Today** jumps back. Hold the map to see the underlying terrain. Click **Avalanche** or a forecast row to return to the bulletin. The arrows in that view browse forecast dates independently.
+
+The map always covers a 102 × 68 km area around Tromsø, even if the forecast location changes. The colours show modelled total snow depth in centimetres, not fresh snowfall or avalanche danger. The uncoloured background has no depth value. See [seNorge](https://senorge.no/) and its [snow-depth legend](https://senorge.no/images/legend/grid/sd.cll.no.svg).
+
+Opening this view requests the selected date from NVE and a fixed grayscale basemap from © [Kartverket](https://wms.geonorge.no/skwms1/wms.topograatone?service=WMS&request=GetCapabilities). No device coordinates are sent for these layers. The widget caches the terrain for 30 days and depth for one hour for today and yesterday, one day for older dates. Refresh requests a new depth layer. There is no background map polling.
+
 ## Does it work on other Hyprland setups?
 
 The popup needs Omarchy’s Quickshell bar, theme and controls. Hyprland alone, stock Quickshell and Waybar cannot load this plugin directly. The Python reader works independently and prints JSON. From the checkout, run

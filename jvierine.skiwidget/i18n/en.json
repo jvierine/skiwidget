@@ -1,4 +1,13 @@
 {
+  "bulletin": "Avalanche",
+  "depth": "Snow depth",
+  "previous": "Previous day",
+  "next": "Next day",
+  "estimated": "Modelled snow depth (cm)",
+  "loading": "Loading map…",
+  "mapError": "Map unavailable · Click to retry",
+  "bare": "Bare",
+  "holdMap": "Hold the map to see terrain",
   "danger": "Avalanche danger",
   "d0": "Unavailable",
   "d1": "Low",
